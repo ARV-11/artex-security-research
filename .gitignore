@@ -1,0 +1,20 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+
+# Evidence and captures (may contain sensitive target data)
+evidence-private/
+traffic-captures/
+*.pcap
+*.pcapng
+
+# Local tooling
+.DS_Store
+.idea/
+.vscode/
