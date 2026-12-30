@@ -1,51 +1,78 @@
 # Security Audit Plan
 
-## Prioritisation method
+## 1. Objective
 
-Priorities are provisional and based on privilege, potential blast radius, exposure to untrusted inputs, dependency of other controls, and impact if compromised. They are not severity ratings and may change when source evidence is collected.
+Perform a structured, source-led security review of ARTEX and validate selected security hypotheses in an isolated, authorised environment. The objective is to understand security boundaries and assess whether implemented controls support the documented design.
 
-## Review sequence
+## 2. Review principles
 
-| Order | Area | Why it is prioritised | Core questions |
-|---:|---|---|---|
-| 1 | Runner and Docker | Runner has Docker socket access and manages task containers | Are requests authenticated, task-bound and constrained? Can a Worker reach or abuse the Runner? Are container settings fixed and safe? |
-| 2 | Egress and network controls | Scope enforcement is central to an offensive-security platform | Are DNS, redirects, IP resolution and browser subresources consistently constrained? |
-| 3 | Authentication and API authorisation | API controls protect task data and management operations | Are routes fail-closed? Are resource-level permissions enforced? Are sessions revocable? |
-| 4 | AI execution and Norma | LLM/tool boundary can turn untrusted content into actions | Can untrusted content influence privileged tools? Are background tasks and shell tools confined? |
-| 5 | Browser execution | Browser is exposed to hostile pages and complex subresource behaviour | Is CDP protected? Are browser navigation and subresources policy-enforced? |
-| 6 | Evidence and reporting | Evidence may contain sensitive target data and must be trustworthy | Who can read/export it? Are integrity and provenance protected? |
-| 7 | Database and secrets | Persistent data and keys are high-value assets | Are keys isolated, encrypted, rotated and excluded from logs/process environments? |
-| 8 | External integrations and supply chain | External providers and dependencies create indirect trust | What data is shared? Are dependencies and images pinned and verified? |
+- **Source first:** map code paths before running components or tools.
+- **Least-risk validation:** use local fixtures and disposable lab resources.
+- **No unauthorised targets:** never test public third-party systems without written permission.
+- **Evidence over assumptions:** record exact file paths, symbols, configuration and test results.
+- **Separate design from implementation:** documentation is evidence of intent, not proof of enforcement.
+- **Avoid false positives:** identify preconditions, mitigations and deployment dependencies.
+- **Reproducibility:** record versions, commands, environment and expected/actual outcomes.
 
-## Standard review loop
+## 3. Scope
 
-For each component:
+### In scope
 
-1. Define the security objective.
-2. Identify inputs, outputs, callers and trust assumptions.
-3. Trace the source path from entry point to sensitive operation.
-4. Record controls and their enforcement points.
-5. Identify bypass paths and configuration-dependent behaviour.
-6. Form a specific, falsifiable hypothesis.
-7. Design the least-risk validation that can establish or reject it.
-8. Record evidence, limitations and remediation.
+- Authentication, session handling and API authorisation.
+- Runner authentication and Docker-backed execution.
+- Worker isolation and filesystem boundaries.
+- Egress proxy, DNS/IP validation and network topology.
+- Browser automation and browser-originated network paths.
+- Agent/tool policy, prompt-injection boundaries and approvals.
+- LLM provider endpoints and data disclosure.
+- Evidence capture, storage, verification and reporting.
+- Database, secrets, notifications and external integrations.
+- Build/deployment configuration relevant to runtime security.
 
-## Runner/Docker first-pass checklist
+### Out of scope unless separately authorised
 
-- [ ] Map Runner startup, listener binding and network attachment.
-- [ ] Trace authentication middleware for every endpoint.
-- [ ] Trace task ID validation and task-to-container mapping.
-- [ ] Trace `exec`, `kill`, `delete`, recovery and MCP request paths.
-- [ ] Review Docker client initialisation and socket path configuration.
-- [ ] Review image selection and image trust assumptions.
-- [ ] Review mounts, bind paths, tmpfs and workspace root confinement.
-- [ ] Review user/group, capabilities, privileged flag, devices and security options.
-- [ ] Review network creation, aliases, connectivity and cleanup.
-- [ ] Review resource limits and request/body/time limits.
-- [ ] Review Runner token generation, delivery, storage, logging and rotation.
-- [ ] Review error handling and information disclosure.
-- [ ] Review tests for negative cases and task isolation.
+- Testing third-party targets or external provider infrastructure.
+- Destructive testing against production deployments.
+- Denial-of-service or high-volume scanning.
+- Social engineering, credential phishing or physical testing.
+- Claims about releases other than the reviewed snapshot without revalidation.
 
-## Safety constraints
+## 4. Prioritised workstreams
 
-Static inspection is the default. Do not run ARTEX, start Docker containers, execute payloads, or probe external targets as part of this review unless a separate lab plan is approved. Any dynamic validation must be local, isolated, reversible and documented.
+| Priority | Workstream | Reason |
+|---|---|---|
+| 1 | Runner and Docker boundary | High privilege and potentially large host-level blast radius |
+| 2 | Egress proxy and network controls | Core target-scope and SSRF boundary |
+| 3 | Authentication and API authorisation | Protects all user/task data and privileged operations |
+| 4 | AI execution, guard and tool policy | Model/target content can influence real actions |
+| 5 | Browser execution | Cookies and subresource traffic create complex network paths |
+| 6 | File handling and archives | Path and symlink issues can cross privilege boundaries |
+| 7 | Evidence, traffic and reporting | Sensitive data, integrity and provenance |
+| 8 | Database, secrets and integrations | Credential protection and external data flows |
+| 9 | Build and supply chain | Dependency and artifact trust |
+
+## 5. Workflow for each component
+
+1. Identify entry points, callers and trust level.
+2. Read implementation and adjacent tests.
+3. Trace input from source to security-sensitive sink.
+4. Identify policy checks and whether they are mandatory, centralised and complete.
+5. Review error paths, timeouts, redirects, concurrency and cleanup.
+6. Compare code with documentation and deployment files.
+7. Write hypotheses with explicit preconditions.
+8. Design a safe, minimal validation test.
+9. Record evidence and assess impact.
+10. Draft remediation and regression-test suggestions.
+
+## 6. Deliverables
+
+- Architecture and data-flow documentation.
+- Threat model and attack-surface inventory.
+- Component audit notes.
+- Reproducible confirmed findings, if any.
+- A separate list of unvalidated hypotheses and observations.
+- Executive summary and remediation priorities after the review is complete.
+
+## 7. Completion criteria
+
+A workstream is not complete merely because its document exists. It is complete when relevant code paths, deployment assumptions, tests, failure modes and residual uncertainties are documented. Any confirmed finding must meet the evidence standard in `../methodology/evidence-standard.md`.

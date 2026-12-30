@@ -1,14 +1,23 @@
 # Attack Surface Inventory
 
-| Surface | Entry point / interface | Trust concern | Audit focus |
+| Surface | Entry / mechanism | Untrusted input | Primary review questions |
 |---|---|---|---|
-| Web/API | HTTP routes, uploads, WebSocket endpoints | Untrusted requests and resource ownership | AuthN/AuthZ, validation, rate limits, origin and CSRF assumptions |
-| Runner API | Authenticated HTTP endpoints | Higher-privilege control plane | Token protection, task binding, request limits, operation constraints |
-| Docker API | Unix socket | Host-level control authority | Runner call patterns, container config, socket exposure |
-| Worker tools | Shell, custom tools, MCP and agent tools | Untrusted instructions and outputs | Tool allowlists, sandbox boundaries, argument validation |
-| Egress proxy | Proxy protocols and policy inputs | Scope bypass and network pivoting | DNS, IP pinning, redirects, IPv6, CONNECT, UDP and logging |
-| Browser/CDP | CDP WebSocket, browser MCP | Remote browser control and subresources | Authentication, lease/operator checks, network enforcement |
-| File ingestion | Uploads, scan outputs, archives | Path traversal and symlink races | Path confinement, file type/size checks, atomic operations |
-| Evidence/reporting | API reads, exports, report generation | Sensitive data disclosure or tampering | Authorisation, redaction, integrity and provenance |
-| External providers | LLM, search, notification and object storage APIs | Data leaves trust boundary | Data minimisation, endpoint validation, credentials and retention |
-| Build/deployment | Dockerfiles, Compose, CI, dependencies | Supply-chain and configuration risk | Pinning, provenance, permissions, secret injection and drift |
+| Web UI and API | HTTP routes, browser requests | Parameters, JSON, cookies, files | Authentication, authorisation, CSRF, XSS, validation |
+| Authentication | Login, setup, token/session flows | Credentials, tokens, reset/setup inputs | Brute-force controls, token lifecycle, session revocation |
+| Task and asset APIs | Task IDs, graph queries, findings | IDs, filters, content, ownership references | IDOR, tenant isolation, mass assignment |
+| File and archive handling | Uploads, imports, task archives, scan output | Paths, filenames, archive entries, symlinks | Traversal, symlink races, decompression abuse |
+| Agent prompts and tools | LLM requests and tool dispatch | User goals, target pages, tool output | Prompt injection, confused deputy, scope bypass |
+| Runner API | Internal HTTP endpoints | Bearer token, task IDs, argv and MCP requests | Authentication, authorisation, task isolation, replay |
+| Docker daemon | Unix socket | Runner-generated Docker API operations | Privilege boundary, socket exposure, container config |
+| Worker container | Shell and tool execution | Commands, files, scanner output | Capabilities, mounts, rootfs, resource limits |
+| Egress proxy | HTTP/SOCKS or supported proxy traffic | Hostnames, IPs, URLs, redirects | DNS rebinding, IP validation, bypass and protocol coverage |
+| Browser/CDP | Browser automation and remote debugging | Page content, URLs, scripts, downloads | CDP access, subresource egress, cookies, downloads |
+| LLM provider endpoints | Configurable provider URL and proxy | URL, prompts, provider response | SSRF, redirects, private endpoints, data disclosure |
+| Traffic/evidence store | Captured traffic and evidence APIs | Request/response bodies, metadata, files | Redaction, access control, integrity, retention |
+| Reports and exports | HTML/PDF/archive/report generation | Finding text, evidence, filenames | Stored XSS, path traversal, unsafe rendering |
+| Notifications/webhooks | Outbound HTTP/email/chat calls | URLs, templates, event content | SSRF, signing, secrets, recipient control |
+| Build and deployment | CI, images, dependencies, scripts | Dependencies, workflow inputs, artifacts | Pinning, provenance, permissions, secrets |
+
+## Prioritisation
+
+Initial review priority should consider privilege, blast radius, exposure, data sensitivity and control centrality. Runner/Docker, egress enforcement, API authorisation and file handling are high-priority because weaknesses can affect host authority, target scope or sensitive data. Priority is provisional and should change when evidence reveals a more important path.

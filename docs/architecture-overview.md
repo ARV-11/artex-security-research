@@ -1,61 +1,139 @@
-# ARTEX Architecture Overview
+# ARTEX System Architecture Overview
 
-## 1. Purpose
+## 1. Purpose of this document
 
-This document records the current high-level architecture model derived from the reviewed source snapshot and upstream documentation. It is an orientation document, not a complete code-level specification.
+This document explains the major architectural areas of ARTEX, the responsibilities attributed to each area, and the relationships between them. It is intended to orient a technical reader before the component-level source review.
 
-## 2. System context
+The diagram is a **simplified system-level model**, not a complete execution trace, deployment blueprint or guarantee that every installation enables every component.
 
-ARTEX is an AI-assisted penetration-testing platform. At a high level, an operator interacts with a web console and API. Orchestration components interpret goals and coordinate work. Agent workers use tools to perform tasks in controlled execution environments. Network controls mediate outbound activity. Traffic and evidence are retained for findings and reports.
+![ARTEX System Architecture v2](assets/artex-system-architecture-v2.webp)
 
-## 3. Logical components
+*Figure 1 — ARTEX system architecture v2. The diagram is a high-level interpretation of the reviewed source and project documentation. Individual connections and security guarantees are subject to source and deployment verification.*
 
-| Layer | Components | Main responsibility | Security significance |
-|---|---|---|---|
-| Operator interface | Web UI, API | Accept operator requests and expose task state | Authentication, authorisation, input validation, session security |
-| Control plane | MainAgent, goals, Planner, task engine, PostgreSQL | Interpret goals, plan intents, schedule work and persist state | High-value orchestration data and control decisions |
-| AI execution | Workers, Norma integration, tools, LLM providers | Decide and execute tool calls in response to task context | Prompt injection, tool authority, untrusted output and provider data exposure |
-| Execution boundary | Runner, Docker/Kubernetes backends, worker containers | Create, execute, stop and remove task environments | Privilege separation, container escape, host access and cross-task isolation |
-| Network boundary | Per-task egress proxy, optional egress guard, recording/intercept proxy | Mediate outbound connections and capture traffic | Scope enforcement, SSRF, DNS/rebinding, redirect handling and audit integrity |
-| Browser execution | Chromium, CDP proxy, Playwright/MCP paths | Browser-based interaction with targets | Browser control-plane exposure and subresource network isolation |
-| Evidence/reporting | Traffic snapshots, evidence store, findings and report packages | Preserve observations and present results | Integrity, confidentiality, provenance and access control |
-| External services | LLMs, web search, notifications, approved targets, Docker daemon | Provide external capabilities or receive requests/data | Third-party trust, data disclosure and supply-chain risk |
+## 2. Product context
 
-## 4. High-level workflow
+ARTEX describes itself as a self-hosted, LLM-driven penetration-testing platform. Its documented operating model combines goal decomposition, planning, worker-based tool execution, asset and exploration knowledge, captured HTTP traffic, findings and reporting. It is designed to coordinate offensive-security tasks while applying scope rules, approval mechanisms, execution budgets and network controls.
 
-1. An operator submits a goal through the console/API.
-2. The control plane stores task state and goals.
-3. The Planner derives work intents and constraints.
-4. The task engine makes ready work available to logical Workers.
-5. Workers interact with tools and external models.
-6. Execution requests are routed through the configured execution boundary.
-7. Task network traffic is subject to the applicable proxy and network controls.
-8. Traffic, evidence, facts and findings are persisted and made available for reporting.
+The system is more than a user interface that forwards prompts to a language model. The upstream README describes a multi-stage workflow in which a planner dispatches work, workers execute tools, and observations are written back into linked knowledge structures.
 
-This sequence is a conceptual workflow. Exact call paths, concurrency, persistence semantics and optional branches must be verified component by component.
+## 3. Architectural layers
 
-## 5. Execution architecture observations
+### 3.1 Client and API entry
 
-The reviewed `docker-compose.sandbox.yml` describes a separation in which the main `artex` service does not mount the Docker socket, while `artex-runner` is the service that mounts it. The panel communicates with the Runner over an internal `runner-net` and supplies a Bearer token. The Runner creates task-specific worker and egress-proxy containers on task networks described as isolated and internal.
+**Primary responsibility:** provide the operator-facing interface and the server-side API boundary.
 
-This is an important architectural separation, but it does not by itself prove that the Runner API, token handling, Docker operations, task identifiers, mounts or network policies are free from weaknesses.
+The web interface is served by the Go application. The documented deployment exposes the application on port `8787` (default loopback binding in the Compose configuration) and the traffic-recording service on `8788` (loopback-bound in the supplied Compose file). Requests from the user interface reach server-side handlers; the browser is not intended to invoke internal agent components directly.
 
-## 6. Logical Workers versus containers
+Security questions:
+- Which routes require authentication, and how are sessions invalidated?
+- How are route permissions registered and enforced?
+- Are object-level permissions checked for each task, finding and asset?
+- Which endpoints accept URLs, files, archives or other attacker-influenced input?
 
-A logical Worker is an orchestration/agent concept. It should not be assumed to map one-to-one to a dedicated container. The reviewed architecture notes indicate that the execution environment can be task-scoped. Audit documentation must state the actual isolation unit for each execution path rather than using “per-worker isolation” loosely.
+### 3.2 Control plane
 
-## 7. Components requiring deeper source review
+**Primary responsibility:** coordinate task state, goals, planning and work assignment.
 
-- MainAgent and Planner tool registration and permissions
-- Worker lifecycle and task scheduling
-- Norma fork behaviour and dependency provenance
-- Runner request validation and Docker backend operations
-- Worker mounts, capabilities, namespaces, resource limits and user identity
-- Egress policy construction, proxy enforcement and audit log handling
-- Shared-browser deployment and subresource enforcement
-- Evidence access, retention, export and report generation
-- Database access patterns and secret lifecycle
+The upstream README identifies a MainAgent, Goals agent, Planner and Task Engine. PostgreSQL is used for durable application state. The documented model includes an exploration graph for per-task reasoning/progress and a shared asset graph for target entities. Anchors associate exploration nodes with assets.
 
-## 8. Architecture confidence
+At a conceptual level:
+- The MainAgent provides the primary agent/session orchestration context.
+- The Goals agent manages goals and task planning context.
+- The Planner evaluates progress and dispatches intents.
+- The Task Engine assigns work to workers and handles results.
+- PostgreSQL persists application records and graph-related state.
 
-The high-level component map is useful for directing the audit. It is not a substitute for tracing the implementation. Any diagram should identify optional or deployment-dependent components and should not imply that every deployment enables every control.
+Exact call order, concurrency behaviour and transaction boundaries must be established from the relevant implementation, not inferred from the diagram.
+
+### 3.3 AI execution layer
+
+**Primary responsibility:** use LLM-backed agents and tools to perform assigned work.
+
+The source tree includes agent orchestration, LLM policy and pool packages, transcript/recording functionality, tool integrations, interception and guard components. Workers execute assigned intents and can invoke tools such as shell, HTTP, browser and security utilities, subject to the configured execution model and controls.
+
+The upstream documentation describes prompt-injection framing for tool output, scope and deny gates, human approvals, command-prefix rules and hierarchical budgets. These should be treated as documented design controls until their enforcement paths and bypass conditions have been reviewed.
+
+### 3.4 Command execution boundary
+
+**Primary responsibility:** execute task commands in disposable worker environments and mediate their network access.
+
+The supplied Compose configuration separates the main `artex` service from `artex-runner`. The main application service does not mount the Docker socket in the reviewed Compose file. The Runner service does mount the Docker socket and is connected to an internal `runner-net`. The Compose comments describe the Runner as the only service mounting that socket in this deployment definition.
+
+The Runner provisions task worker containers and associated egress proxy containers/networks. The worker image and egress proxy image are declared as build-only services in the Compose configuration and are instantiated by the Runner for tasks.
+
+This is a critical trust boundary: compromise of a component with Docker-daemon access can have materially greater impact than compromise of an ordinary task worker. The exact blast radius depends on daemon permissions, host configuration, mounts and runtime controls.
+
+### 3.5 Browser execution
+
+**Primary responsibility:** support browser-driven interaction with web applications.
+
+The architecture diagram separates browser execution from command-line worker execution. The source tree includes browser-related integration, extension and proxy components. The diagram represents Playwright/MCP automation, a CDP proxy, a shared browser and optional host-level egress guard.
+
+The diagram's browser routing and isolation annotations must be checked against deployment configuration. In particular, a browser process may make network requests for page resources, redirects, WebSockets, downloads and other subresources; verifying only the initial navigation URL is insufficient to establish complete network isolation.
+
+### 3.6 Evidence and reporting
+
+**Primary responsibility:** preserve traffic and supporting evidence, associate it with findings, and present results.
+
+The upstream README describes a recording MITM proxy, browser-extension capture, traffic snapshots, evidence, findings and report generation. The source tree includes `traffic/`, `evidence/`, `report/` and `archivestore/` packages, as well as evidence-verification command code.
+
+A key distinction for the audit is that **integrity, provenance, availability and confidentiality are separate properties**. A cryptographic hash can help detect changes to an evidence object, but it does not by itself prevent unauthorised disclosure, deletion, substitution of metadata or loss of chain-of-custody context.
+
+### 3.7 External services and trust boundaries
+
+**Primary responsibility:** provide model inference, search, target connectivity and optional integrations outside the core application.
+
+The upstream README documents support for external LLM providers and local/self-hosted model endpoints. The source tree also contains notification integrations, web-search functionality and other connectors. External services may receive prompts, task context, target-derived information, tool outputs or findings depending on configuration and the data sent by each call path.
+
+The external-services area should therefore be treated as a data-egress boundary, not merely as a list of optional integrations.
+
+## 4. High-level operational lifecycle
+
+The following is a conceptual lifecycle, not a strict sequence for every code path:
+
+1. An operator creates or selects a task through the web interface.
+2. The API authenticates the request and applies applicable authorisation checks.
+3. The control plane establishes task context and goal state.
+4. The planner determines whether additional work is required and dispatches one or more intents.
+5. A worker claims an intent and gathers relevant task/asset context.
+6. The worker invokes tools through the available guard, interception and execution mechanisms.
+7. Where sandbox execution is enabled and required, the application sends execution requests to the Runner, which provisions or manages task-scoped worker resources.
+8. Network traffic may pass through task egress controls and/or recording components, depending on tool path and deployment.
+9. Observations, assets, facts, findings and traffic evidence are persisted and linked.
+10. Updated graph state can trigger further planning, or the task can be considered complete when the goal is satisfied.
+11. Findings and evidence are made available through the application and reporting functions.
+
+## 5. Architectural properties to validate
+
+| Property | Why it matters | Evidence required |
+|---|---|---|
+| API authentication and authorisation | Prevents unauthorised use and cross-task access | Route registration, middleware, permission checks, tests |
+| Runner isolation | Limits impact of task-worker compromise | Runner API, Docker create options, mounts, namespaces, privileges |
+| Egress enforcement | Restricts outbound access to approved destinations | Proxy implementation, DNS/IP validation, network topology, deployment flags |
+| Browser isolation | Prevents browser subresources bypassing policy | Browser launch config, proxy wiring, CDP path, guard deployment |
+| LLM data governance | Controls disclosure to model providers | Provider call paths, prompt construction, redaction and configuration |
+| Evidence integrity and access | Preserves trustworthy and confidential records | Hashing, storage permissions, export verification, access control |
+| Secret protection | Reduces credential exposure | Key storage, encryption, environment propagation, logs and backups |
+
+## 6. Known limits of this overview
+
+- The diagram compresses multiple execution and network paths into one visual model.
+- Deployment overlays and environment variables can materially change network topology and isolation.
+- Optional services may be absent in a particular deployment.
+- The source archive is a snapshot; findings may not apply to later releases.
+- A source-level control does not establish that the operator has deployed the intended configuration.
+
+## 7. Source map
+
+Initial source locations for deeper review:
+
+- Product and workflow description: `README.md`
+- Security policy and documented security limitations: `SECURITY.md`
+- Core deployment: `docker-compose.yml`, `docker-compose.sandbox.yml`, `docker-compose.egress.yml`, `docker-compose.desktop.yml`
+- Agent orchestration: `agent/`
+- API and authentication: `server/`, `server/perm/`, `cmd/artex/`
+- Runner and sandbox: `sandbox/`, `cmd/artex-runner/`, `Dockerfile.runner`, `Dockerfile.worker`
+- Egress: `egress/`, `egress-guard/`, `cmd/artex-egress-proxy/`, `Dockerfile.egress-proxy`
+- Traffic/evidence/reporting: `traffic/`, `evidence/`, `report/`, `archivestore/`
+- LLM policy and recording: `llmpolicy/`, `llmpool/`, `llmrec/`
+- Browser and integrations: `extension/`, `chatbridge/`, `notify/`, relevant browser/MCP code under `agent/` and `cmd/`

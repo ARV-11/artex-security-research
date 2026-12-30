@@ -1,27 +1,41 @@
 # References and Source Register
 
-## Primary target
+## Primary project source
 
 - ARTEX upstream repository: https://github.com/BaaRai/ARTEX
-- Upstream security policy (review current version before disclosure): https://github.com/BaaRai/ARTEX/blob/main/SECURITY.md
+- Upstream README: https://github.com/BaaRai/ARTEX/blob/main/README.md
+- Upstream Security Policy: https://github.com/BaaRai/ARTEX/blob/main/SECURITY.md
+- Upstream installation guidance: https://github.com/BaaRai/ARTEX/blob/main/INSTALL.md
 
-## Source snapshot used for the initial baseline
+## Reviewed local source areas
 
-- Commit recorded from the local checkout: `f2723d43a27d422cf73dfbbd9941fa08025d8bd3`
-- Recorded commit date: `2026-12-10 21:15:25 +0100`
-- Important files reviewed for initial observations:
-  - `go.mod`
-  - `docker-compose.sandbox.yml`
-  - `sandbox/runner.go`
-  - `sandbox/docker.go`
-  - `cmd/artex-runner/main.go`
-  - `docs/SANDBOX.md`
-  - `SECURITY.md`
+- `README.md`
+- `SECURITY.md`
+- `INSTALL.md`
+- `docker-compose.yml`
+- `docker-compose.sandbox.yml`
+- `docker-compose.egress.yml`
+- `docker-compose.desktop.yml`
+- `sandbox/`
+- `agent/`
+- `server/`
+- `server/perm/`
+- `egress/`
+- `egress-guard/`
+- `traffic/`
+- `evidence/`
+- `report/`
+- `db/`
+- `llmpolicy/`, `llmpool/`, `llmrec/`
+- `notify/`, `chatbridge/`, `extension/`
 
-## External dependency note
+## External standards to consult during assessment
 
-The reviewed `go.mod` declares `github.com/Autumn-27/norma v0.4.11` and replaces it with `github.com/BaaRai/Norma v0.4.13`. The fork's source is not included in the supplied ARTEX source archive. Claims about Norma internals must therefore remain provisional until that dependency is separately reviewed at the exact resolved revision.
+- OWASP Application Security Verification Standard (ASVS): https://owasp.org/www-project-application-security-verification-standard/
+- OWASP Top 10: https://owasp.org/www-project-top-ten/
+- OWASP API Security Top 10: https://owasp.org/www-project-api-security/
+- MITRE ATT&CK: https://attack.mitre.org/
+- STRIDE threat modelling overview: https://learn.microsoft.com/en-us/azure/security/develop/threat-modeling-tool-threats
+- CVSS: https://www.first.org/cvss/
 
-## Citation convention
-
-In audit documents, cite repository-relative file paths and line ranges, for example `sandbox/runner.go:25–55`. Verify line numbers against the exact source revision before publishing. Where line numbers may shift, include the commit hash alongside the path.
+These standards are methodological references, not evidence that ARTEX conforms to them.

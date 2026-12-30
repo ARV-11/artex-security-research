@@ -1,46 +1,33 @@
-# Threat Model
+# ARTEX Threat Model
 
-## Objective
+## 1. Objective
 
-Identify what ARTEX must protect, where trust changes, who may attack it, and which security properties must hold. The model is preliminary and will be updated as source paths are traced.
+This threat model identifies assets, threat actors, trust boundaries and plausible abuse scenarios for the ARTEX architecture. It is a working model to guide source review and controlled validation, not a declaration that each scenario is exploitable.
 
-## System assumptions
+## 2. System under consideration
 
-- ARTEX is an offensive-security platform and can execute tools against targets.
-- Target systems and their content are untrusted unless explicitly controlled by the operator.
-- LLM outputs and retrieved web content are untrusted inputs, not authority.
-- The Runner has a higher privilege level than task workers because it controls Docker.
-- Deployment options can change the active security boundary; conclusions must name the configuration.
-- Research is performed against the supplied source snapshot and a controlled lab only.
+The system includes the operator UI and API, control-plane agents, worker/tool execution, Runner and Docker, egress controls, browser automation, LLM/search providers, database and filesystem persistence, traffic recording, evidence, reporting and optional integrations.
 
-## Assets
+## 3. Security objectives
 
-See [`assets.md`](assets.md).
+1. Only authenticated and authorised users can access application functions and task data.
+2. A task cannot silently exceed its authorised target scope.
+3. Untrusted model output and target content cannot bypass execution controls.
+4. Compromise of a worker should not automatically grant host or cross-task access.
+5. Privileged Runner operations are restricted to authenticated, authorised requests.
+6. Outbound network access follows the configured scope and egress policy.
+7. Secrets and sensitive target data are protected during processing, storage, export and notification.
+8. Findings and evidence remain accurate, attributable and resistant to unauthorised modification.
+9. Failures of security controls have documented and safe behaviour.
 
-## Threat actors
+## 4. Method
 
-See [`threat-actors.md`](threat-actors.md).
+The project uses an asset- and trust-boundary-led approach. For each threat, identify the actor, entry point, preconditions, affected assets, security impact, existing controls, evidence needed and residual uncertainty. Use STRIDE as a prompt for threat discovery, not as a substitute for understanding the application.
 
-## Attack surface
+## 5. Related documents
 
-See [`attack-surface.md`](attack-surface.md).
-
-## Threat register
-
-See [`threat-register.md`](threat-register.md).
-
-## Security objectives
-
-1. Only authenticated and authorised operators can access protected resources.
-2. A task cannot exceed its approved target scope.
-3. Compromise of a Worker should not grant control of the Runner, Docker host, other tasks or sensitive application services.
-4. The Runner should expose only the operations required to manage task environments.
-5. Network egress should enforce the configured scope consistently, including DNS resolution, redirects and browser subresources where promised.
-6. Untrusted target/model content must not grant itself new authority.
-7. Secrets and sensitive task data should not be disclosed to unauthorised users or external providers.
-8. Evidence and audit records should be protected against unauthorised modification and disclosure.
-9. Security-relevant actions should be attributable and sufficiently durable for investigation.
-
-## Modelling method
-
-Use STRIDE as a prompt, not as a substitute for understanding the code: Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service and Elevation of Privilege. For each scenario, record preconditions, affected assets, existing controls, evidence, residual uncertainty and validation status.
+- [`assets.md`](assets.md)
+- [`threat-actors.md`](threat-actors.md)
+- [`attack-surface.md`](attack-surface.md)
+- [`threat-register.md`](threat-register.md)
+- [`../docs/data-flow-and-trust-boundaries.md`](../docs/data-flow-and-trust-boundaries.md)

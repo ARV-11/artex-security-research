@@ -1,60 +1,57 @@
-# Research and Audit Methodology
+# Audit Methodology
 
-## 1. Research principles
+## 1. Approach
 
-- **Evidence before conclusion:** every finding must point to source or reproducible evidence.
-- **Least assumption:** distinguish implementation facts from inferred behaviour.
-- **Configuration awareness:** record feature flags, deployment modes and environment assumptions.
-- **Defensive scope:** test only owned or explicitly authorised systems.
-- **Reproducibility:** another reviewer should be able to understand the source path and repeat an authorised validation.
-- **Data minimisation:** do not retain or publish unnecessary secrets, personal data or target content.
+This project uses a structured, source-led security review supported by threat modelling and controlled validation. It is designed to produce a traceable assessment rather than a list of speculative issues.
 
-## 2. Evidence hierarchy
+## 2. Stages
 
-1. Exact source at the recorded commit, with file and line references.
-2. Tests that demonstrate intended and edge-case behaviour.
-3. Deployment manifests and configuration documentation.
-4. Runtime observations from a controlled lab.
-5. Upstream prose documentation.
-6. Inference or hypothesis, clearly labelled.
+### Stage A — Establish the baseline
 
-Tests and documentation are evidence of intended behaviour, not conclusive proof that every runtime path behaves as described.
+Record source snapshot, commit, release, dependencies, build inputs and deployment configuration. Identify what is and is not included in the assessment.
 
-## 3. Static review workflow
+### Stage B — Understand architecture
 
-1. Identify entry points and callers.
-2. Trace data from input to sensitive operation.
-3. Identify validation, authentication, authorisation and confinement checks.
-4. Check error paths, fallback paths and feature-flag branches.
-5. Inspect tests, especially negative and boundary cases.
-6. Search for alternate code paths that bypass the apparent control.
-7. Record exact source references and unresolved questions.
+Map components, responsibilities, data flows, trust boundaries, privileged processes and external services. Compare the diagram with source and deployment definitions.
 
-## 4. Dynamic validation gate
+### Stage C — Threat model
 
-Dynamic testing requires a written mini-plan containing:
+Identify assets, actors, entry points, abuse cases and security objectives. Prioritise based on privilege, exposure, impact and likelihood.
 
-- Objective and hypothesis
-- Exact local assets and source revision
-- Network isolation and target restrictions
-- Test steps and expected safe outcome
-- Stop conditions and rollback/cleanup
-- Evidence to collect and redaction plan
+### Stage D — Static source review
 
-Do not run ARTEX or start containers merely to satisfy curiosity. Static inspection is preferred until a specific hypothesis justifies controlled validation.
+Trace untrusted inputs through parsing, validation, authorisation and security-sensitive sinks. Review error paths, concurrency, cleanup and tests.
 
-## 5. Finding quality bar
+### Stage E — Controlled validation
 
-A high-quality finding should answer:
+Use a local disposable lab and synthetic data. Validate only hypotheses for which a safe, bounded test can be designed. Record exact environment and expected/actual results.
 
-- What is wrong?
-- Where is the relevant implementation?
-- Under what conditions does it matter?
-- What can an attacker realistically achieve?
-- What evidence demonstrates the claim?
-- What is not yet known?
-- What exact change would reduce the risk?
+### Stage F — Findings and remediation
 
-## 6. Limitations
+Write findings only when evidence meets the required standard. Explain root cause, impact, preconditions, affected versions, reproduction, remediation and regression tests.
 
-This project reviews a source snapshot, not every release or deployment. External dependencies may not be included in the archive. In particular, the Norma fork's implementation is external to the ARTEX source archive and requires separate dependency review. Configuration-dependent controls must be assessed in the exact deployment mode before drawing broad conclusions.
+### Stage G — Final assessment
+
+Summarise confirmed findings, positive controls, unresolved risks, limitations and recommendations. Avoid broad security claims unsupported by the review.
+
+## 3. Risk prioritisation
+
+Use a recognised severity framework such as CVSS where sufficient information exists, but do not mechanically assign a score from a code smell. Consider attack vector, required privileges, user interaction, scope, confidentiality, integrity, availability, affected deployment modes and compensating controls. State uncertainty.
+
+## 4. Reproducibility record
+
+For each review or test, record:
+
+- Source commit/release and file path.
+- Function, route, configuration key or line range.
+- Host OS, runtime, Docker/Podman version and deployment overlays.
+- Relevant environment variables (redact secret values).
+- Test data and preconditions.
+- Commands or request details, sanitised as necessary.
+- Expected and actual result.
+- Logs, screenshots or other evidence references.
+- Cleanup performed and residual uncertainty.
+
+## 5. Safety
+
+No tests against third-party systems without written authorisation. No destructive tests against production. Avoid exploit payloads that can damage the host or disclose real data. Keep all credentials and sensitive evidence out of Git.

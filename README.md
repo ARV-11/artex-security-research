@@ -1,105 +1,71 @@
 # ARTEX Security Research
 
-**Independent architecture review, threat modelling and source-code security assessment**
+**Independent security architecture review and source-code audit of ARTEX**
 
-> Status: Research baseline established · Technical audit and validation in progress
+This repository documents an independent, evidence-led review of ARTEX, a self-hosted, LLM-driven multi-agent penetration-testing platform. It is a research companion, not a fork, patch set, endorsement, certification, or claim of comprehensive security testing.
 
-This repository documents an independent, evidence-led security study of [ARTEX](https://github.com/BaaRai/ARTEX), an AI-assisted penetration-testing platform. The work examines how the system is structured, where trust boundaries exist, how security controls are implemented, and whether those controls support the security properties the architecture appears to require.
+> **Assessment status:** Documentation and source-review project in progress. The presence of a control in source code or configuration is not, by itself, proof that the control is correctly deployed or effective in every environment. No vulnerability should be treated as confirmed unless a finding includes reproducible evidence.
 
-This is a research and learning project. It is **not** an official ARTEX audit, endorsement, certification, or statement that the upstream project is vulnerable or secure.
+## Scope and source baseline
 
-## Research objectives
+The review is based on the ARTEX source archive supplied for this project. The archive contains the application source, configuration, documentation, tests, deployment files and web application. During initial lab setup, the source checkout was reported at commit `f2723d43a27d422cf73dfbbd9941fa08025d8bd3` (merge of PR #1238, dated 10 December 2026). Reconfirm this metadata against the actual checkout before publishing a release of this assessment; the supplied ZIP itself does not preserve Git history.
 
-1. Build an accurate model of ARTEX's components, data flows and trust boundaries.
-2. Identify assets, threat actors, attack surfaces and security assumptions.
-3. Review security-relevant implementation paths in source code.
-4. Distinguish documented controls, source-confirmed behaviour, hypotheses and validated findings.
-5. Validate candidate weaknesses only in an isolated, authorised lab.
-6. Produce reproducible, actionable remediation guidance where evidence supports it.
+Primary upstream project: [BaaRai/ARTEX](https://github.com/BaaRai/ARTEX). Consult upstream documentation and release notes for changes after the reviewed snapshot.
 
-## Assessment snapshot
+## What this project covers
 
-| Item | Baseline |
+- System architecture, component responsibilities and major data flows.
+- Trust boundaries, privileged components and external dependencies.
+- Threat modelling and attack-surface inventory.
+- Source-code review of authentication, authorisation, execution isolation, egress controls, browser execution, evidence handling, persistence and integrations.
+- Controlled validation of selected hypotheses in an isolated lab, where authorised and safe.
+- Evidence-backed findings and practical remediation guidance.
+
+## What this project does not claim
+
+- That every code path, deployment mode, dependency or release has been audited.
+- That the platform is secure or insecure as a whole.
+- That a documented design guarantee is necessarily enforced in every deployment.
+- That a potential weakness is exploitable without validation.
+- That any third-party target was tested. Testing must be limited to owned or explicitly authorised systems.
+
+## Repository guide
+
+| Path | Purpose |
 |---|---|
-| Research target | BaaRai/ARTEX |
-| Source snapshot | `f2723d43a27d422cf73dfbbd9941fa08025d8bd3` |
-| Snapshot date recorded in prior local checkout | 10 December 2026 |
-| Primary implementation language | Go |
-| Runtime/security technologies in scope | Docker, task containers, network egress controls, PostgreSQL, browser automation, LLM integrations |
-| Method | Static source review first; controlled validation only after planning and authorisation |
-| Current finding status | No independently validated vulnerabilities recorded in this baseline |
+| `docs/` | Architecture, component descriptions and data-flow documentation |
+| `threat-model/` | Assets, actors, trust boundaries, attack surfaces and threat register |
+| `security-audit/` | Audit plan and component-specific review notes |
+| `findings/` | Evidence-backed confirmed findings and unvalidated hypotheses |
+| `methodology/` | Review method, evidence standard and references |
+| `assets/` | Diagrams and supporting project visuals |
 
-The repository archive used for the initial review was supplied separately and is not redistributed here. Re-check the commit and file contents against the upstream repository before treating any observation as current.
+## Reading order
 
-## Scope
+1. [`docs/architecture-overview.md`](docs/architecture-overview.md)
+2. [`docs/component-catalogue.md`](docs/component-catalogue.md)
+3. [`docs/data-flow-and-trust-boundaries.md`](docs/data-flow-and-trust-boundaries.md)
+4. [`threat-model/README.md`](threat-model/README.md)
+5. [`security-audit/audit-plan.md`](security-audit/audit-plan.md)
+6. Component audit documents under `security-audit/`
+7. Findings and methodology documents
 
-### In scope
+## Evidence language
 
-- Architecture and data-flow analysis
-- API authentication and authorisation
-- Runner and Docker privilege boundaries
-- Worker-container isolation and task separation
-- Egress proxy and network policy enforcement
-- AI-agent tool execution and untrusted-content handling
-- Browser/CDP isolation
-- Evidence, findings, reporting and auditability
-- Database, secrets and external integrations
-- Deployment-dependent security assumptions
+Every substantive statement should be labelled or written so its status is clear:
 
-### Out of scope unless separately authorised
+- **Source-confirmed:** directly supported by a specific source file, configuration or test.
+- **Project-documented:** stated in upstream documentation; implementation still needs review where relevant.
+- **Deployment-dependent:** depends on operator configuration, platform, network topology or optional services.
+- **Hypothesis:** plausible risk that has not yet been demonstrated.
+- **Validated finding:** supported by repeatable evidence under a documented test condition.
 
-- Testing third-party targets
-- Testing production deployments not owned or explicitly authorised by the researcher
-- Denial-of-service or destructive testing
-- Credential attacks against real accounts
-- Publishing sensitive evidence, secrets or exploit details that could endanger users
+See [`methodology/evidence-standard.md`](methodology/evidence-standard.md).
 
-All runtime validation must use a controlled local lab and systems owned by the researcher or explicitly authorised in writing.
+## Safety and responsible use
 
-## How to read this repository
-
-| Document | Purpose |
-|---|---|
-| [`docs/architecture-overview.md`](docs/architecture-overview.md) | Components and high-level system structure |
-| [`docs/data-flow-and-trust-boundaries.md`](docs/data-flow-and-trust-boundaries.md) | Data flows and boundary crossings |
-| [`threat-model/README.md`](threat-model/README.md) | Threat-modelling method and current model |
-| [`threat-model/threat-register.md`](threat-model/threat-register.md) | Initial threat scenarios and questions |
-| [`security-audit/audit-plan.md`](security-audit/audit-plan.md) | Risk-based review sequence |
-| [`security-audit/runner-docker.md`](security-audit/runner-docker.md) | Runner/Docker review plan and current observations |
-| [`findings/README.md`](findings/README.md) | Evidence and finding classification rules |
-| [`methodology/methodology.md`](methodology/methodology.md) | Research method, evidence standards and limitations |
-
-## Evidence labels
-
-Every substantive statement in the audit should be labelled as one of:
-
-- **Source-confirmed:** directly supported by a specific source file and location.
-- **Documented by upstream:** stated in upstream documentation or security policy; not necessarily independently verified in runtime.
-- **Inference:** a reasoned interpretation of source or architecture, with assumptions stated.
-- **Hypothesis:** a possible weakness requiring further investigation.
-- **Validated finding:** reproduced under a documented, authorised test procedure.
-
-A suspicious design is not automatically a vulnerability. A security control present in code is not automatically effective in every deployment.
-
-## Research progress
-
-- [x] Initial architecture walkthrough
-- [x] Initial component and trust-boundary inventory
-- [x] Initial risk-based audit plan
-- [ ] Formal threat model and threat-register review
-- [ ] Runner and Docker source audit
-- [ ] Egress and network-control audit
-- [ ] API authentication and authorisation audit
-- [ ] AI execution and tool-boundary audit
-- [ ] Browser isolation audit
-- [ ] Evidence, reporting, database and secrets audit
-- [ ] Controlled validation of selected hypotheses
-- [ ] Final assessment and remediation summary
-
-## Responsible disclosure
-
-If a potential vulnerability appears to affect upstream ARTEX, do not publish exploit details or open a public issue before following the upstream project's current security-reporting process. The upstream `SECURITY.md` in the reviewed snapshot directs researchers to use GitHub's private vulnerability reporting channel and to include version/commit, environment, reproduction details and redacted evidence. Re-check the current policy before reporting.
+ARTEX is an offensive-security platform. Review and validation must take place only against a local lab, systems you own, or targets covered by explicit written authorisation. Do not include credentials, tokens, customer data, unredacted traffic, or sensitive target information in this repository. Follow the upstream [Security Policy](https://github.com/BaaRai/ARTEX/blob/main/SECURITY.md) for reporting vulnerabilities to the maintainers.
 
 ## Disclaimer
 
-This repository contains independent research notes. Findings, if any, apply only to the exact source revision and configuration conditions documented. They should not be generalised to other versions or deployments without verification.
+This is an independent educational and research project. ARTEX and its associated marks and source remain the property of their respective owners. This repository does not imply affiliation with or approval by the upstream maintainers. See [`LICENSE`](LICENSE) and upstream licensing terms before redistributing any upstream material.

@@ -1,76 +1,143 @@
-# Data Flows and Trust Boundaries
+# Data Flow and Trust Boundaries
 
-## 1. Purpose
+## 1. Objective
 
-A trust boundary is a point where data or control crosses between components with different privileges, ownership, or trust assumptions. These crossings deserve explicit validation and monitoring.
+This document identifies important information flows and the points where data crosses a privilege, process, network, storage or organisational boundary. It is a threat-modelling aid; validate each path against implementation and deployment before treating it as complete.
 
-## 2. Principal flows
+## 2. Data classes
 
-| Flow | Data/control crossing | Main questions |
+| Data class | Examples | Security properties to protect |
 |---|---|---|
-| Operator → Web/API | Credentials, goals, task configuration, uploaded content | Are identity, permissions, CSRF/origin assumptions and input validation correct? |
-| API → Control plane | Task state, goals, constraints, intents | Can a caller modify or read another task's state? |
-| Control plane → LLM provider | Prompts, context, target information, tool output, findings (depending on configuration) | What data leaves the deployment? Is it minimised and governed? |
-| Worker → Runner | Task identifier, command arguments, execution requests | Is the caller authenticated and authorised for that task? Can a worker reach the Runner? |
-| Runner → Docker daemon | Container lifecycle and execution operations | Can the Runner be induced to create unsafe containers or expose host resources? |
-| Worker → Egress proxy | HTTP/SOCKS or other supported outbound traffic | Are destinations, redirects and resolved addresses checked consistently? |
-| Browser → Target | Navigation and subresource requests | Does policy cover all browser-originated requests, not only top-level navigation? |
-| Traffic/evidence → Storage | Request/response data, snapshots, evidence, metadata | Are sensitive values redacted, access-controlled and integrity-protected? |
-| ARTEX → Notifications | Finding/task summaries and potentially sensitive metadata | What is sent to third-party messaging/email services? |
-| Scanner output → Asset graph | Discovered hosts, scope metadata, findings | Is scanner-supplied scope trusted, revalidated or constrained by task allow-lists? |
+| Identity and session data | User identity, JWT/session state, password-derived data | Confidentiality, integrity, expiry and revocation |
+| Configuration and secrets | LLM keys, database credentials, signing/encryption keys, Runner token | Confidentiality, controlled rotation, least privilege |
+| Task instructions | Goals, scope, allow/deny rules, approvals | Integrity, authorisation, provenance |
+| Target-derived data | Domains, IPs, endpoints, banners, responses, files | Confidentiality, integrity, retention control |
+| Agent context | Prompts, plans, tool results, transcripts | Confidentiality, prompt integrity, tenant/task isolation |
+| Execution requests | Task IDs, argv, environment, tool arguments | Integrity, authorisation, injection resistance |
+| Traffic evidence | HTTP requests/responses, headers, bodies, cookies | Confidentiality, integrity, provenance, retention |
+| Findings and reports | Vulnerability descriptions, proof, severity, exports | Integrity, access control, confidentiality |
+| Operational telemetry | Logs, audit events, errors, metrics | Avoid secret leakage; preserve investigation value |
 
-## 3. Important trust boundaries
+## 3. Principal flows
 
-### TB-01: Operator to API
+### F1 — Operator to application
 
-Authentication and authorisation must be enforced on every protected route. Route registration and permission mapping need to fail closed. Resource-level ownership checks are separate from login authentication.
+**Flow:** Browser UI → Go API → authentication and route-level authorisation → application handlers.
 
-### TB-02: AI context to tool execution
+**Assets:** credentials, sessions, task data, findings and configuration.
 
-Target content, web pages, tool output and model-generated instructions are untrusted. The system must not let untrusted content silently expand scope or obtain authority beyond the operator-approved task.
+**Threats:** session theft, broken access control, CSRF where applicable, injection, unsafe file upload, IDOR and information leakage.
 
-### TB-03: Worker to Runner
+**Review evidence:** route registration, middleware order, permission registry, object ownership checks, UI/API contract and tests.
 
-The Worker is a lower-trust execution environment. The Runner is a higher-privilege service with Docker access. Network reachability, token secrecy, request validation and task-level authorisation are central questions.
+### F2 — Control plane to persistence
 
-### TB-04: Runner to Docker daemon
+**Flow:** MainAgent/planner/task services ↔ PostgreSQL and filesystem-backed runtime data.
 
-The Docker socket grants the Runner a powerful control interface. The audit must determine whether the Runner exposes only narrowly scoped operations and validates every request before invoking Docker.
+**Assets:** goals, intents, graph nodes, findings, transcripts, secrets and task metadata.
 
-### TB-05: Worker to outbound network
+**Threats:** cross-task access, SQL injection, unsafe deserialisation, inconsistent transactions, backup exposure and privilege confusion between the application and agent executor.
 
-A task-specific egress proxy and any host-level egress guard are distinct enforcement layers. The audit must establish which paths are mandatory, bypass-resistant and active in each supported deployment mode.
+**Review evidence:** query construction, DB roles/DSN, migrations, transaction boundaries, file permissions and archive/restore paths.
 
-### TB-06: Shared browser to network
+### F3 — Agent to tools
 
-Top-level URL validation does not necessarily constrain subresources, redirects, WebSockets, service workers or browser-initiated fetches. Deployment documentation states that full shared-browser subresource isolation depends on the egress-guard enforcement configuration; this must be checked against the exact revision and deployment.
+**Flow:** Agent reasoning and tool selection → guard/intercept/target gate → tool execution path.
 
-### TB-07: Application to external providers
+**Assets:** task scope, command arguments, credentials, target data and tool output.
 
-LLM, search and notification providers are external trust domains. The data sent, retention expectations and configuration options must be documented.
+**Threats:** prompt injection, confused deputy, scope bypass, unsafe command construction, tool permission escalation and policy gaps between tool types.
 
-### TB-08: Application to persistent storage
+**Review evidence:** tool registration, permission mode, policy checks, approval flow, argv handling, untrusted-output framing and tests.
 
-Database rows, evidence blobs, traffic snapshots, logs and exported reports can contain sensitive information. Integrity and confidentiality are separate properties.
+### F4 — Application to Runner
 
-## 4. Data classification proposal
+**Flow:** Main application → authenticated Runner HTTP API over internal runner network → Docker-backed task lifecycle.
 
-| Class | Examples | Handling expectation |
+**Assets:** Runner token, Docker daemon authority, task identity, workspace mounts and execution requests.
+
+**Threats:** Runner token compromise, unauthorised task manipulation, task-ID confusion, request replay, command abuse and Docker daemon compromise.
+
+**Source-confirmed deployment fact:** the supplied Compose definition places `artex-runner` on `runner-net`, mounts the Docker socket there, and configures the main `artex` service on both the application/default network and `runner-net`. The main `artex` service does not mount the Docker socket in that file.
+
+**Review evidence:** `docker-compose.yml`, `sandbox/runner.go`, Runner client, authentication middleware, Docker create options and host socket permissions.
+
+### F5 — Worker to target network
+
+**Flow:** Worker tool → task network / task egress proxy → approved destination (as configured).
+
+**Assets:** target data, scope policy, DNS results, proxy credentials and audit records.
+
+**Threats:** SSRF, DNS rebinding, redirect abuse, IP-range bypass, protocol gaps, proxy bypass and cross-task network reachability.
+
+**Review evidence:** proxy request parsing, DNS resolution, redirect handling, destination validation, network creation, firewall rules and deployment overlays.
+
+### F6 — Browser to web application
+
+**Flow:** Browser automation / CDP → browser process → target and subresource network requests, potentially through browser proxy and host egress guard.
+
+**Assets:** cookies, session tokens, page content, downloaded files and target responses.
+
+**Threats:** browser-to-local-network pivot, subresource bypass, WebSocket bypass, cookie disclosure, malicious downloads and CDP exposure.
+
+**Review evidence:** browser launch arguments, proxy configuration, CDP authentication, host guard mode, network routes and real browser traffic tests in an owned lab.
+
+### F7 — Application to LLM/search providers
+
+**Flow:** Agent/planner/worker or model-list endpoint → configured LLM provider, local model endpoint or search provider.
+
+**Assets:** prompts, task context, target information, tool outputs and possibly findings.
+
+**Threats:** sensitive-data disclosure, malicious provider response, SSRF through configurable endpoints, redirect abuse and retention by external providers.
+
+**Review evidence:** provider client, prompt construction, endpoint validation, proxy configuration, redaction, provider settings and privacy disclosures.
+
+### F8 — Traffic and evidence to storage/reporting
+
+**Flow:** Recording components → traffic snapshots/evidence storage → database findings and report/export functions → operator.
+
+**Assets:** raw request/response bodies, cookies, credentials, proof-of-concept details and report files.
+
+**Threats:** unauthorised read, tampering, evidence substitution, stored XSS, unsafe export paths, retention failures and metadata/content mismatch.
+
+**Review evidence:** capture filters, redaction, storage permissions, hashes, verification commands, export paths, access checks and report rendering.
+
+### F9 — Notifications and third-party integrations
+
+**Flow:** Application events/findings → notification channels, webhooks or connected services.
+
+**Assets:** finding summaries, target identifiers, report links, tokens and integration credentials.
+
+**Threats:** SSRF, webhook abuse, credential leakage, untrusted template content and unintended disclosure to recipients.
+
+**Review evidence:** destination validation, signing, secret storage, template escaping, recipient authorisation and outbound network policy.
+
+## 4. Trust-boundary inventory
+
+| Boundary | From → to | Why it is important |
 |---|---|---|
-| Public | Public documentation, non-sensitive project metadata | May be published when licence permits |
-| Internal | Architecture notes, task metadata, operational logs | Limit access and redact before sharing |
-| Sensitive | Credentials, tokens, private keys, raw traffic, target details, LLM transcripts | Never commit; minimise, encrypt where appropriate and restrict access |
-| High impact | Host credentials, Docker socket access, database keys, evidence of exploitable third-party weaknesses | Strictly protect; disclose only through authorised channels |
+| TB-01 | Operator browser → API | Public-facing application boundary |
+| TB-02 | API/control plane → database and filesystem | Application data and secret persistence |
+| TB-03 | Agent reasoning → tool execution | Untrusted model output can cause actions |
+| TB-04 | Main application → Runner | Cross-service call into Docker-capable component |
+| TB-05 | Runner → Docker daemon | Privileged host control boundary |
+| TB-06 | Worker → egress proxy / target network | Network scope enforcement boundary |
+| TB-07 | Browser → target and subresources | Browser-originated network access boundary |
+| TB-08 | Application → LLM/search provider | External data disclosure boundary |
+| TB-09 | Capture/evidence → storage/report | Sensitive evidence lifecycle boundary |
+| TB-10 | Application → notification/third party | Outbound data and credential boundary |
 
-## 5. Diagram guidance
+## 5. Questions that remain open
 
-The maintained architecture diagram should visually distinguish:
+1. Are all task-specific objects checked against the authenticated user's ownership or access rights?
+2. Can a compromised worker influence Runner operations beyond its own task identifier?
+3. Does every worker network path require the task egress proxy, including DNS, UDP and alternate protocols?
+4. Does the browser's entire network stack use the expected proxy/guard path?
+5. Which captured request/response fields are redacted before persistence, and which remain available to privileged operators?
+6. Are transcript and LLM request/response recordings encrypted and access-controlled to the same standard as application secrets?
+7. Can report generation or archive extraction follow attacker-controlled paths or render attacker-controlled HTML?
+8. What happens when a proxy, guard, policy service or approval mechanism is unavailable: fail closed or fail open?
 
-- Main application from the Docker-privileged Runner.
-- Worker container from egress proxy container.
-- Task egress proxy from traffic-recording/intercept proxy.
-- Shared-browser path from worker execution path.
-- Optional host egress guard from mandatory components.
-- External providers and approved targets from internal services.
+## 6. Diagram interpretation
 
-Use solid lines for source-confirmed flows and dashed lines for optional, inferred or deployment-dependent flows. Add a legend and annotate sensitive data flows to external providers.
+The architecture diagram uses broad arrows for request/data movement and dashed or highlighted paths for optional, feedback or privileged flows. Do not infer exact protocol, directionality, synchronisation or enforcement solely from arrow placement. The implementation and deployment configuration take precedence.

@@ -1,19 +1,23 @@
-# Asset Inventory
+# Assets and Security Objectives
 
-| ID | Asset | Why it matters | Security properties |
-|---|---|---|---|
-| A-01 | Docker daemon and host | Controls container lifecycle and may expose host resources | Integrity, availability, privilege containment |
-| A-02 | Runner token | Authenticates calls to a Docker-privileged service | Confidentiality, integrity, rotation |
-| A-03 | LLM/API credentials | Permit use of paid or private external services | Confidentiality, integrity, abuse prevention |
-| A-04 | JWT signing key and sessions | Protect operator identity and sessions | Confidentiality, integrity, revocation |
-| A-05 | PostgreSQL data | Stores tasks, goals, findings and other application state | Confidentiality, integrity, availability |
-| A-06 | Task workspaces and uploads | May contain target data, scripts and tool output | Isolation, confidentiality, integrity |
-| A-07 | Evidence and traffic captures | May contain secrets, personal data or exploitable details | Integrity, confidentiality, provenance |
-| A-08 | Target-scope configuration | Defines authorised testing boundaries | Integrity, auditability |
-| A-09 | Egress policy and audit logs | Constrain and record outbound activity | Integrity, enforcement, availability |
-| A-10 | Browser session/CDP credentials | Control browser state and remote interaction | Confidentiality, integrity, isolation |
-| A-11 | Agent transcripts and prompts | May contain target details, credentials or sensitive findings | Confidentiality, integrity |
-| A-12 | Reports and exports | Package findings and evidence for users | Confidentiality, integrity, access control |
-| A-13 | Dependency and build provenance | Determines code executed in privileged components | Integrity, authenticity |
+| ID | Asset | Examples | Confidentiality | Integrity | Availability |
+|---|---|---|---|---|---|
+| A-01 | User identity and sessions | Password-derived records, JWTs, session state | High | High | Medium |
+| A-02 | Application secrets | LLM keys, DB credentials, Runner token, encryption keys | Critical | Critical | High |
+| A-03 | Task scope and approvals | Allowed targets, deny rules, approval decisions | Medium | Critical | High |
+| A-04 | Execution authority | Runner API, Docker daemon access, worker lifecycle | High | Critical | Critical |
+| A-05 | Target data | Hostnames, IPs, endpoints, service details, responses | High | High | Medium |
+| A-06 | Agent context and transcripts | Prompts, plans, tool output, model responses | High | High | Medium |
+| A-07 | Evidence and traffic | HTTP bodies, headers, cookies, screenshots, files | Critical | Critical | High |
+| A-08 | Findings and reports | Vulnerability details, PoCs, exports | High | High | Medium |
+| A-09 | Asset/exploration graph | Assets, facts, intents, findings and links | Medium | High | High |
+| A-10 | Audit and operational logs | Runner, egress, application and security events | Medium–High | High | High |
+| A-11 | Integration credentials | Webhook, email, chat and provider tokens | Critical | High | Medium |
+| A-12 | Host and deployment environment | Docker host, filesystem, network and backups | Critical | Critical | Critical |
 
-This is an initial inventory. Add assets discovered during source review, especially mounted host paths, temporary files, caches, backups and operational logs.
+## Notes
+
+- Classification is a proposed assessment baseline, not an upstream classification scheme.
+- Traffic evidence can contain authentication cookies, bearer tokens, personal data or other secrets. Treat it as highly sensitive even when the associated finding is low severity.
+- The Docker socket and host environment are critical because they can provide authority beyond the application container.
+- Availability matters: loss of the database, task workspace or evidence store can destroy task state and auditability.

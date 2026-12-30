@@ -1,83 +1,82 @@
 # Runner and Docker Security Review
 
-**Status:** Initial architecture/source observations recorded; detailed audit not yet complete.
+## 1. Why this component is high priority
 
-## 1. Security objective
+The Runner is a separate service that communicates with the Docker daemon through a mounted Unix socket. Access to a Docker daemon is a powerful capability and may allow control over containers, networks, mounts and other host resources, depending on daemon and host configuration. The Runner must therefore be treated as a privileged security boundary.
 
-A compromised task Worker must not be able to control the Docker daemon, escape into the host, access another task's data, or invoke Runner operations beyond its own authorised task. The Runner itself should expose a narrowly scoped interface and should not accept arbitrary Docker configuration from untrusted callers.
+## 2. Source-confirmed deployment observations
 
-## 2. Source locations to inspect
+From the supplied `docker-compose.yml`:
 
-| File | Review purpose |
-|---|---|
-| `docker-compose.sandbox.yml` | Service separation, socket mount, networks, volumes and environment |
-| `cmd/artex-runner/main.go` | Runner startup, socket/client setup and listener configuration |
-| `sandbox/runner.go` | HTTP routes, authentication, request parsing and backend dispatch |
-| `sandbox/docker.go` | Docker backend, container creation, exec, lifecycle and mounts |
-| `sandbox/runner_test.go` and related tests | Expected request and lifecycle behaviour; identify untested negative cases |
-| `Dockerfile.runner` | Runner image user, packages, build and runtime surface |
-| `Dockerfile.worker` | Worker image and runtime defaults |
-| `docs/SANDBOX.md` | Upstream-documented isolation model and deployment assumptions |
+- The `artex` service joins the default network and `runner-net`.
+- The `artex-runner` service joins `runner-net`.
+- The Runner mounts the configured Docker socket at `/var/run/docker.sock`.
+- The main `artex` service does not mount the Docker socket in this Compose definition.
+- The main application is configured with `ARTEX_RUNNER_URL` and `ARTEX_RUNNER_TOKEN`.
+- Worker and egress-proxy images are declared as build-only services; Runner provisions task resources.
 
-## 3. Initial source-confirmed observations
+From `sandbox/runner.go`, the registered routes include:
 
-- `docker-compose.sandbox.yml` describes `artex` as not mounting `docker.sock` and `artex-runner` as the only service mounting it in this overlay.
-- The same Compose file describes the Runner as listening on port 8789 on `runner-net`, with a required `ARTEX_RUNNER_TOKEN` Bearer credential.
-- `sandbox/runner.go` refuses to construct a Runner server with an empty token.
-- The Runner registers authenticated handlers for health, task execution, task kill, task deletion and MCP operations.
-- The authentication wrapper requires an `Authorization: Bearer` header and compares the token using `subtle.ConstantTimeCompare`.
-- The execution handler validates the task ID before decoding an execution request, and limits the JSON request body read to 1 MiB in the reviewed code path.
-- The Docker worker configuration has been observed to include a read-only root filesystem, dropped Linux capabilities, `no-new-privileges`, process/memory/CPU limits and a writable task workspace mount. Exact values and all conditional branches must be rechecked at the line level before final publication.
+- `POST /v1/tasks/{id}/mcp`
+- `GET /v1/health`
+- `POST /v1/tasks/{id}/exec`
+- `POST /v1/tasks/{id}/kill`
+- `DELETE /v1/tasks/{id}`
 
-## 4. What these observations do not prove
+The route registrations wrap these handlers with `withAuth`. This confirms an authentication wrapper is applied at route registration; it does not alone establish task-level authorisation or protection against every confused-deputy scenario.
 
-- A shared Bearer token is not, by itself, proof of per-task authorisation.
-- An internal Docker network is not proof that a compromised Worker cannot reach the Runner through another route.
-- A non-root or hardened container configuration does not eliminate kernel or runtime escape risk.
-- A read-only root filesystem does not make writable bind mounts safe automatically.
-- Constant-time token comparison does not establish secure token generation, storage, delivery or rotation.
-- An authenticated endpoint is not necessarily safe if its request parameters permit unsafe backend operations.
+## 3. Review questions
 
-## 5. Audit questions
+### Authentication and authorisation
 
-### Authentication and caller identity
+- How is the Runner token generated, stored, rotated and compared?
+- Are all routes protected, including health and future routes?
+- Does the Runner validate that a caller may operate on the requested task ID?
+- Can a valid but over-privileged application request affect another task?
+- Are replay, token leakage and log exposure considered?
 
-- How is `ARTEX_RUNNER_TOKEN` generated and distributed?
-- Is the token exposed to Worker containers, logs, diagnostics or environment dumps?
-- Is there one shared Runner token or a narrower per-task credential?
-- Does the Runner authenticate the service only, or also authorise the caller for a specific task?
-- Is the Runner listener reachable only from the intended service network in every supported deployment?
+### Request validation
 
-### Task binding
+- Are task IDs validated and canonicalised?
+- Are argv length, environment variables, working directories and timeouts bounded?
+- Can MCP requests select arbitrary servers or methods?
+- Are request bodies size-limited and decoded strictly?
+- Are error responses free of secrets and host details?
 
-- How is a task ID mapped to its container, workspace and network?
-- Can an authenticated caller supply another task's ID?
-- Does the backend verify that the task exists and is in an allowed lifecycle state?
-- Are task IDs canonicalised and validated consistently across all endpoints?
+### Docker configuration
 
-### Docker operations
+- Which capabilities are dropped or retained?
+- Is `no-new-privileges` set?
+- Is the root filesystem read-only?
+- Which host paths are mounted, and with what permissions?
+- Are containers isolated by task, and can one task discover another task's resources?
+- Are CPU, memory, process and disk limits enforced?
+- Are images pinned or otherwise verified?
 
-- Are image names fixed or caller-controlled?
-- Can requests influence mounts, capabilities, devices, network mode, entrypoint or privileged settings?
-- Are host paths derived only from a confined workspace root?
-- Are stale or pre-existing containers validated before reuse/recovery?
-- Is cleanup safe against path and identifier confusion?
+### Lifecycle and cleanup
 
-### Worker isolation
+- What happens when a task is cancelled, times out or crashes?
+- Are containers, networks and volumes removed reliably?
+- Can stale task resources be reused by a different task?
+- Are cleanup failures audited and surfaced?
 
-- What user runs inside the Worker?
-- Which mounts are writable, and what host paths do they map to?
-- Are Docker socket, host devices, host PID/network namespaces or sensitive host paths absent?
-- Are seccomp/AppArmor/SELinux profiles applied, and are they deployment-dependent?
-- Can one task reach another task's worker or proxy network?
+## 4. Existing review leads
 
-### Availability and observability
+The source-level configuration previously inspected for worker containers included a read-only root filesystem, dropping all Linux capabilities, `no-new-privileges`, process and resource limits, a task network, and a writable task workspace. Reconfirm these values in the exact current source before using them as final claims; they are configuration facts, not proof of complete isolation.
 
-- Are command duration, output, concurrency and process limits enforced?
-- Are logs sufficient to attribute actions without leaking secrets?
-- Can a task exhaust Runner or Docker resources?
-- Are failed creation and cleanup operations handled safely?
+## 5. Validation plan
 
-## 6. Current assessment
+Use only a disposable local deployment. Begin with static review. Then, if approved, test authenticated versus unauthenticated Runner requests, invalid task IDs, cross-task access attempts, lifecycle cleanup and isolation properties using harmless fixtures. Do not attempt host escape or destructive Docker operations on a machine containing valuable data.
 
-The architecture separates the main panel from the Docker-privileged Runner, which is a meaningful reduction in direct Docker exposure for the panel. The Runner remains a high-value trust boundary. No vulnerability conclusion should be drawn until request authorisation, Docker operation constraints, token exposure and Worker-to-Runner reachability have been traced end to end.
+## 6. Evidence to collect
+
+- Source path and symbol for each route and auth wrapper.
+- Docker create options and all bind mounts.
+- Runner and client request/response definitions.
+- Tests covering authentication, task ownership and lifecycle.
+- Exact Compose files and environment values used for validation.
+- Sanitised logs and reproducible test results.
+
+## 7. Current assessment status
+
+**Review in progress.** The existence of an authenticated Runner API and separation of the Docker socket into the Runner service are positive architectural controls. Residual risk remains high if the Runner is compromised or if its API permits an authenticated caller to perform operations outside its intended task authority. No vulnerability is asserted by this document.

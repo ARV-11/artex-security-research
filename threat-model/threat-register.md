@@ -1,20 +1,22 @@
-# Initial Threat Register
+# Threat Register
 
-Status values: `Open` = not yet investigated; `Under review` = source review underway; `Not substantiated` = evidence did not support the hypothesis; `Validated` = reproduced in an authorised lab; `Accepted risk` = documented decision by the responsible owner.
+This register records plausible scenarios for investigation. Status is **Open / Hypothesis** unless evidence is added. Severity is intentionally not assigned before validation.
 
-| ID | Scenario | Assets | Existing/documented controls to verify | Status |
-|---|---|---|---|---|
-| T-01 | A compromised Worker reaches the Runner and invokes task-management operations | A-01, A-02, A-06 | Internal network placement, Bearer auth, task ID validation, task ownership checks | Open |
-| T-02 | Runner request handling permits an authenticated caller to affect another task | A-01, A-06 | Task identifier validation and backend task binding | Open |
-| T-03 | Runner creates a container with unsafe mounts or privileges due to insufficient validation | A-01, A-06 | Fixed image/configuration, mount construction, capabilities, privilege flags | Open |
-| T-04 | Worker compromises host or another task through an isolation weakness | A-01, A-06 | Non-root execution, dropped capabilities, read-only rootfs, namespaces, mounts and network isolation | Open |
-| T-05 | Worker bypasses target scope through DNS rebinding, redirects or address translation | A-08, A-09 | Proxy policy, DNS checks/pinning, redirect checks, dial-time checks | Open |
-| T-06 | Shared browser makes disallowed subresource requests | A-08, A-10 | Browser proxy and egress-guard enforcement configuration | Open |
-| T-07 | Target content or prompt injection causes unauthorised tool use or scope expansion | A-08, A-11 | Untrusted-output boundaries, tool permissions, goal/target gates | Open |
-| T-08 | Sensitive data is sent to an LLM/search/notification provider unexpectedly | A-03, A-07, A-11 | Provider selection, prompt construction, redaction and configuration | Open |
-| T-09 | Evidence or audit logs are modified or disclosed | A-07, A-09, A-12 | Hashes, filesystem permissions, access checks, append/retention semantics | Open |
-| T-10 | File path or symlink race redirects privileged file operations outside intended workspace | A-06, A-07, A-13 | Path confinement, os.Root use, symlink/hard-link checks, safe archive handling | Open |
-| T-11 | Dependency or image compromise introduces malicious code into privileged components | A-13, A-01 | Version pinning, checksums, image digests, SBOM and provenance | Open |
-| T-12 | API authentication is valid but resource-level authorisation is missing | A-04, A-05, A-12 | Route permission middleware and per-resource ownership checks | Open |
+| ID | Threat scenario | Affected assets | Existing / documented controls to inspect | Validation focus | Status |
+|---|---|---|---|---|---|
+| T-01 | A user accesses another user's task or evidence by changing an object identifier | A-01, A-05, A-07, A-08, A-09 | Route permissions and object-level ownership checks | Test cross-user access in isolated multi-user lab | Open |
+| T-02 | A compromised worker accesses host or adjacent task resources | A-04, A-05, A-12 | Container isolation, mounts, UID/GID drop, capabilities, network isolation | Inspect Docker config and safely test only disposable lab | Open |
+| T-03 | A compromised Runner abuses Docker daemon authority | A-02, A-04, A-12 | Runner token, internal network, endpoint auth | Review auth, task binding, socket exposure, host permissions | Open |
+| T-04 | DNS rebinding or redirect behaviour bypasses destination restrictions | A-03, A-05, A-12 | Egress proxy destination validation and audit | Review resolution/dial/redirect validation and controlled tests | Open |
+| T-05 | Browser subresources bypass the intended egress policy | A-03, A-05, A-06 | Browser proxy and optional host egress guard | Trace all browser network paths in a lab | Open |
+| T-06 | Target content injects instructions that cause unsafe tool use | A-03, A-04, A-06 | Untrusted-output boundary, guard, target gate, approvals | Review prompt framing and policy enforcement across tools | Open |
+| T-07 | LLM prompts or tool outputs disclose sensitive target data externally | A-02, A-05, A-06, A-08 | Provider configuration, optional recordings and redaction | Map payloads, provider selection, storage and retention | Open |
+| T-08 | Symlink/path race redirects privileged file operations | A-05, A-07, A-12 | Path confinement and hardened staging | Review every root file operation and race window | Open |
+| T-09 | Evidence is modified, substituted, deleted or disclosed | A-07, A-08, A-10 | Hashing, verification, filesystem/DB access controls | Verify object-to-metadata binding, access and retention | Open |
+| T-10 | Webhook or provider URL causes SSRF or leaks credentials | A-02, A-11, A-12 | URL validation, redirect/dial checks, signing | Inspect each outbound client separately | Open |
+| T-11 | Malicious dependency or build artifact compromises deployment | A-02, A-12 | Lockfiles, hashes, image digests, CI controls | Review workflow permissions, provenance and dependency changes | Open |
+| T-12 | Report rendering interprets attacker-controlled finding content | A-07, A-08 | Escaping and sanitisation | Review HTML/PDF generation and UI rendering | Open |
 
-This register is a hypothesis backlog. No scenario in this table is a confirmed vulnerability.
+## Updating this register
+
+When a scenario is investigated, add source references, test conditions, result, residual risk and a link to a finding or audit note. Do not change a row to confirmed merely because a code smell or missing test was found.
